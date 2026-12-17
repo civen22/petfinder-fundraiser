@@ -1,0 +1,12 @@
+[
+  "Type",
+  "Age",
+  "Gender",
+  "MaturitySize",
+  "FurLength",
+  "Vaccinated",
+  "Dewormed",
+  "Sterilized",
+  "Health",
+  "Fee"
+]

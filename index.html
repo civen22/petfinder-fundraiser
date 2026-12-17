@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PetFinder Priority & Donation Simulator</title>
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 640px; margin: 32px auto; padding: 16px; background: #f8fafc; color: #0f172a; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 22px; box-shadow: 0 2px 10px rgba(0,0,0,0.04); }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .top-bar h2 { margin: 0; font-size: 21px; }
+    .lang-switch { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #f1f5f9; flex-shrink: 0; }
+    .lang-btn { padding: 6px 12px; font-size: 13px; font-weight: 600; border: none; background: transparent; color: #334155; cursor: pointer; margin-top: 0; width: auto; border-radius: 0; }
+    .lang-btn.active { background: #0f766e; color: #fff; }
+    .presets { margin: 14px 0 18px; }
+    .preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .preset-btn { width: 100%; margin-top: 0; padding: 9px 10px; font-size: 13px; font-weight: 600; color: #0f172a; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; cursor: pointer; text-align: center; }
+    .preset-btn:hover { background: #e2e8f0; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+    select, input { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; width: 195px; background: #fff; }
+    button.main-btn { width: 100%; padding: 12px; margin-top: 8px; font-size: 15px; font-weight: 600; color: #fff; background: #0f766e; border: none; border-radius: 8px; cursor: pointer; }
+    button.main-btn:hover { background: #115e59; }
+    .donate-btn { width: 100%; padding: 12px; font-size: 15px; font-weight: 600; color: #fff; background: #2563eb; border: none; border-radius: 8px; cursor: pointer; margin-top: 10px; }
+    .donate-btn:hover { background: #1d4ed8; }
+    .box { margin-top: 16px; padding: 14px; border-radius: 8px; background: #f0fdfa; border: 1px solid #99f6e4; line-height: 1.7; }
+    .sandbox { display: none; background: #eff6ff; border-color: #bfdbfe; }
+    .ledger { margin-top: 16px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
+    .ledger-top { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 8px; }
+    ul { margin: 0; font-size: 14px; color: #334155; }
+    html[dir="ltr"] ul { padding-left: 18px; padding-right: 0; }
+    html[dir="rtl"] ul { padding-right: 18px; padding-left: 0; }
+    @media (max-width: 540px) { .preset-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top-bar">
+      <h2 id="titleText">Priority Calculator & Donation Simulator</h2>
+      <div class="lang-switch" role="group" aria-label="Language switcher">
+        <button type="button" id="btnEn" class="lang-btn active">EN</button>
+        <button type="button" id="btnAr" class="lang-btn">العربية</button>
+      </div>
+    </div>
+
+    <div class="presets">
+      <div class="preset-grid">
+        <button type="button" class="preset-btn" data-preset="urgent" id="presetUrgent"></button>
+        <button type="button" class="preset-btn" data-preset="moderate" id="presetModerate"></button>
+        <button type="button" class="preset-btn" data-preset="stable" id="presetStable"></button>
+      </div>
+    </div>
+
+    <div class="row">
+      <label for="Type" id="labelType"></label>
+      <select id="Type">
+        <option value="1" id="optDog"></option>
+        <option value="2" id="optCat"></option>
+      </select>
+    </div>
+
+    <div class="row">
+      <label for="Age" id="labelAge"></label>
+      <input id="Age" type="number" value="6" min="0" max="240" />
+    </div>
+
+    <div class="row">
+      <label for="Health" id="labelHealth"></label>
+      <select id="Health">
+        <option value="1" id="optHealth1"></option>
+        <option value="2" id="optHealth2" selected></option>
+        <option value="3" id="optHealth3"></option>
+      </select>
+    </div>
+
+    <div class="row">
+      <label for="Vaccinated" id="labelVaccinated"></label>
+      <select id="Vaccinated">
+        <option value="1" id="optVac1"></option>
+        <option value="2" id="optVac2" selected></option>
+        <option value="3" id="optVac3"></option>
+      </select>
+    </div>
+
+    <div class="row">
+      <label for="Fee" id="labelFee"></label>
+      <input id="Fee" type="number" value="0" min="0" />
+    </div>
+
+    <button id="predictBtn" class="main-btn" type="button"></button>
+    <div id="output" class="box"></div>
+
+    <div id="sandboxBox" class="box sandbox">
+      <strong id="sandboxTitle"></strong>
+      <div class="row" style="margin-top: 10px;">
+        <label for="customAmount" id="labelAmount"></label>
+        <input id="customAmount" type="number" value="15" min="1" />
+      </div>
+      <button id="donateBtn" class="donate-btn" type="button"></button>
+      <div id="receipt"></div>
+    </div>
+
+    <div class="ledger">
+      <div class="ledger-top">
+        <span id="ledgerTitle"></span>
+        <span><span id="totalLabel"></span> $<span id="totalRaised">0.00</span></span>
+      </div>
+      <ul id="donationList"></ul>
+    </div>
+  </div>
+
+  <script>
+    const I18N = {
+      en: {
+        dir: "ltr",
+        lang: "en",
+        docTitle: "PetFinder Priority & Donation Simulator",
+        title: "Priority Calculator & Donation Simulator",
+        presetUrgent: "Urgent Case (Young dog, serious injury, unvaccinated)",
+        presetModerate: "Moderate Case (Cat, minor injury, unvaccinated)",
+        presetStable: "Stable Case (Adult dog, healthy, vaccinated)",
+        labelType: "Animal Type:",
+        dog: "Dog",
+        cat: "Cat",
+        labelAge: "Age (months):",
+        labelHealth: "Health Condition:",
+        health1: "Healthy",
+        health2: "Minor Injury",
+        health3: "Serious Injury",
+        labelVaccinated: "Vaccinated:",
+        vac1: "Yes",
+        vac2: "No",
+        vac3: "Not Sure",
+        labelFee: "Adoption Fee ($):",
+        predictBtn: "1. Calculate Priority & Suggested Donation",
+        loadingModel: "Loading model...",
+        modelReady: "Model ready for browser inference.",
+        modelError: "Failed to load model. Ensure petfinder_donation_model.onnx is in the same folder.",
+        sandboxTitle: "Donation Simulation:",
+        labelAmount: "Donation Amount ($):",
+        donateBtn: "2. Simulate Donation",
+        ledgerTitle: "Session Donations",
+        totalLabel: "Total:",
+        emptyList: "No donations recorded yet.",
+        scoreLabel: "Support Priority Score:",
+        suggestedLabel: "Suggested Donation:",
+        receiptMsg: (amt, tx) => "Simulated donation of <strong>$" + amt.toFixed(2) + "</strong> (ID: <code>" + tx + "</code>)",
+        itemMsg: (tx, amt, pet, score) => tx + " — $" + amt.toFixed(2) + " (" + pet + ", priority " + score.toFixed(1) + ")"
+      },
+      ar: {
+        dir: "rtl",
+        lang: "ar",
+        docTitle: "حاسبة الأولوية ومحاكاة التبرع",
+        title: "حاسبة الأولوية ومحاكاة التبرع",
+        presetUrgent: "حالة عاجلة (كلب صغير، إصابة خطيرة، بلا تطعيم)",
+        presetModerate: "حالة متوسطة (قط، إصابة طفيفة، بلا تطعيم)",
+        presetStable: "حالة مستقرة (كلب بالغ، سليم، مطعّم)",
+        labelType: "نوع الحيوان:",
+        dog: "كلب",
+        cat: "قط",
+        labelAge: "العمر (بالشهور):",
+        labelHealth: "الحالة الصحية:",
+        health1: "سليم",
+        health2: "إصابة طفيفة",
+        health3: "إصابة خطيرة",
+        labelVaccinated: "التطعيم:",
+        vac1: "نعم",
+        vac2: "لا",
+        vac3: "غير معروف",
+        labelFee: "رسوم التبني الحالية ($):",
+        predictBtn: "1. احسب الأولوية ومبلغ التبرع المقترح",
+        loadingModel: "جاري تحميل النموذج...",
+        modelReady: "النموذج جاهز للعمل في المتصفح.",
+        modelError: "تعذر تحميل النموذج. تأكد من وجود petfinder_donation_model.onnx في نفس المجلد.",
+        sandboxTitle: "محاكاة التبرع:",
+        labelAmount: "مبلغ التبرع ($):",
+        donateBtn: "2. تنفيذ التبرع التجريبي",
+        ledgerTitle: "سجل تبرعات الجلسة",
+        totalLabel: "الإجمالي:",
+        emptyList: "لا توجد تبرعات مسجلة بعد.",
+        scoreLabel: "مؤشر أولوية الدعم:",
+        suggestedLabel: "المبلغ المقترح:",
+        receiptMsg: (amt, tx) => "تم التبرع التجريبي بمبلغ <strong>$" + amt.toFixed(2) + "</strong> (رقم العملية: <code>" + tx + "</code>)",
+        itemMsg: (tx, amt, pet, score) => tx + " — $" + amt.toFixed(2) + " (" + pet + "، أولوية " + score.toFixed(1) + ")"
+      }
+    };
+
+    const PRESETS = {
+      urgent:   { Type: "1", Age: 3,  Health: "3", Vaccinated: "2", Fee: 0 },
+      moderate: { Type: "2", Age: 8,  Health: "2", Vaccinated: "2", Fee: 0 },
+      stable:   { Type: "1", Age: 24, Health: "1", Vaccinated: "1", Fee: 20 }
+    };
+
+    let currentLang = "en";
+    let modelStatus = "loading";
+    let modelErrDetail = "";
+    let session = null;
+    let featureCols = ["Type","Age","Gender","MaturitySize","FurLength","Vaccinated","Dewormed","Sterilized","Health","Fee"];
+    let lastPred = null;
+    let donations = [];
+    let totalRaised = 0;
+
+    function t() {
+      return I18N[currentLang];
+    }
+
+    function renderLedger() {
+      const listEl = document.getElementById("donationList");
+      document.getElementById("totalRaised").textContent = totalRaised.toFixed(2);
+      if (donations.length === 0) {
+        listEl.innerHTML = "<li>" + t().emptyList + "</li>";
+        return;
+      }
+      listEl.innerHTML = "";
+      donations.forEach((d) => {
+        const li = document.createElement("li");
+        const petName = d.typeCode === 1 ? t().dog : t().cat;
+        li.textContent = t().itemMsg(d.txId, d.amt, petName, d.score);
+        listEl.appendChild(li);
+      });
+    }
+
+    function renderPredictionOutput() {
+      const out = document.getElementById("output");
+      if (modelStatus === "loading") {
+        out.textContent = t().loadingModel;
+        return;
+      }
+      if (modelStatus === "error") {
+        out.innerHTML = t().modelError + "<br/>" + modelErrDetail;
+        return;
+      }
+      if (!lastPred) {
+        out.textContent = t().modelReady;
+        return;
+      }
+      out.innerHTML =
+        "<strong>" + t().scoreLabel + "</strong> " + lastPred.score.toFixed(1) + " / 100<br/>" +
+        "<strong>" + t().suggestedLabel + "</strong> $" + lastPred.suggested;
+    }
+
+    function applyLanguage(lang) {
+      currentLang = lang;
+      const tr = t();
+      document.documentElement.lang = tr.lang;
+      document.documentElement.dir = tr.dir;
+      document.title = tr.docTitle;
+
+      document.getElementById("btnEn").classList.toggle("active", lang === "en");
+      document.getElementById("btnAr").classList.toggle("active", lang === "ar");
+
+      document.getElementById("titleText").textContent = tr.title;
+      document.getElementById("presetUrgent").textContent = tr.presetUrgent;
+      document.getElementById("presetModerate").textContent = tr.presetModerate;
+      document.getElementById("presetStable").textContent = tr.presetStable;
+
+      document.getElementById("labelType").textContent = tr.labelType;
+      document.getElementById("optDog").textContent = tr.dog;
+      document.getElementById("optCat").textContent = tr.cat;
+
+      document.getElementById("labelAge").textContent = tr.labelAge;
+      document.getElementById("labelHealth").textContent = tr.labelHealth;
+      document.getElementById("optHealth1").textContent = tr.health1;
+      document.getElementById("optHealth2").textContent = tr.health2;
+      document.getElementById("optHealth3").textContent = tr.health3;
+
+      document.getElementById("labelVaccinated").textContent = tr.labelVaccinated;
+      document.getElementById("optVac1").textContent = tr.vac1;
+      document.getElementById("optVac2").textContent = tr.vac2;
+      document.getElementById("optVac3").textContent = tr.vac3;
+
+      document.getElementById("labelFee").textContent = tr.labelFee;
+      document.getElementById("predictBtn").textContent = tr.predictBtn;
+
+      document.getElementById("sandboxTitle").textContent = tr.sandboxTitle;
+      document.getElementById("labelAmount").textContent = tr.labelAmount;
+      document.getElementById("donateBtn").textContent = tr.donateBtn;
+
+      document.getElementById("ledgerTitle").textContent = tr.ledgerTitle;
+      document.getElementById("totalLabel").textContent = tr.totalLabel;
+
+      renderPredictionOutput();
+      renderLedger();
+
+      if (donations.length > 0) {
+        const lastTx = donations[0];
+        document.getElementById("receipt").innerHTML =
+          "<div style='margin-top:10px;padding:10px;background:#dcfce7;border:1px solid #86efac;border-radius:6px;'>" +
+          tr.receiptMsg(lastTx.amt, lastTx.txId) +
+          "</div>";
+      }
+    }
+
+    async function initModel() {
+      renderPredictionOutput();
+      try {
+        const res = await fetch("./feature_cols.json");
+        if (res.ok) featureCols = await res.json();
+        session = await ort.InferenceSession.create("./petfinder_donation_model.onnx", {
+          executionProviders: ["wasm"]
+        });
+        modelStatus = "ready";
+      } catch (err) {
+        modelStatus = "error";
+        modelErrDetail = err.message;
+      }
+      renderPredictionOutput();
+    }
+
+    function suggestDonation(score) {
+      if (score >= 70) return 25;
+      if (score >= 40) return 15;
+      return 5;
+    }
+
+    async function runPrediction() {
+      if (!session) return;
+      const values = {
+        Type: Number(document.getElementById("Type").value),
+        Age: Number(document.getElementById("Age").value),
+        Gender: 1,
+        MaturitySize: 2,
+        FurLength: 2,
+        Vaccinated: Number(document.getElementById("Vaccinated").value),
+        Dewormed: 2,
+        Sterilized: 2,
+        Health: Number(document.getElementById("Health").value),
+        Fee: Number(document.getElementById("Fee").value)
+      };
+      const vec = Float32Array.from(featureCols.map((c) => values[c] ?? 0));
+      const tensor = new ort.Tensor("float32", vec, [1, featureCols.length]);
+      const results = await session.run({ [session.inputNames[0]]: tensor });
+      const raw = Number(results[session.outputNames[0]].data[0]);
+      const score = Math.max(0, Math.min(100, raw));
+      const suggested = suggestDonation(score);
+
+      lastPred = { score, suggested, typeCode: values.Type };
+      renderPredictionOutput();
+
+      document.getElementById("customAmount").value = suggested;
+      document.getElementById("sandboxBox").style.display = "block";
+      document.getElementById("receipt").innerHTML = "";
+    }
+
+    document.getElementById("btnEn").addEventListener("click", () => applyLanguage("en"));
+    document.getElementById("btnAr").addEventListener("click", () => applyLanguage("ar"));
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const p = PRESETS[btn.dataset.preset];
+        if (!p) return;
+        document.getElementById("Type").value = p.Type;
+        document.getElementById("Age").value = p.Age;
+        document.getElementById("Health").value = p.Health;
+        document.getElementById("Vaccinated").value = p.Vaccinated;
+        document.getElementById("Fee").value = p.Fee;
+        await runPrediction();
+      });
+    });
+
+    document.getElementById("predictBtn").addEventListener("click", runPrediction);
+
+    document.getElementById("donateBtn").addEventListener("click", () => {
+      if (!lastPred) return;
+      const amt = Math.max(1, Number(document.getElementById("customAmount").value) || 0);
+      const txId = "TX-" + Math.random().toString(36).substring(2, 8).toUpperCase();
+      totalRaised += amt;
+      donations.unshift({ txId, amt, typeCode: lastPred.typeCode, score: lastPred.score });
+
+      renderLedger();
+      document.getElementById("receipt").innerHTML =
+        "<div style='margin-top:10px;padding:10px;background:#dcfce7;border:1px solid #86efac;border-radius:6px;'>" +
+        t().receiptMsg(amt, txId) +
+        "</div>";
+    });
+
+    applyLanguage("en");
+    initModel();
+  </script>
+</body>
+</html>
